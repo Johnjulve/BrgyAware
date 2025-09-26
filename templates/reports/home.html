@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Reports — Barangay Reports{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  #listMap { height: 300px; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+  .report-card:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0,0,0,.1); }
+  .badge { font-size: .72rem; padding: .15rem .5rem; border-radius: .5rem; }
+  .badge-yellow { background:#fef9c3; color:#854d0e; }
+  .badge-green { background:#dcfce7; color:#166534; }
+  .badge-blue { background:#dbeafe; color:#1e40af; }
+  .badge-gray { background:#f3f4f6; color:#374151; }
+</style>
+{% endblock %}
+{% block content %}
+
+  <section class="full-bleed bg-gradient-to-r from-primary to-secondary text-white p-12 mb-8 text-center">
+    <h1 class="text-4xl font-bold mb-3">Report Community Issues</h1>
+    <p class="opacity-90 max-w-2xl mx-auto">Help make our barangay cleaner and safer by reporting problems you encounter.</p>
+    <div class="mt-6">
+      <a href="/submit/" class="bg-white text-primary font-bold py-3 px-6 rounded-full hover:bg-gray-100 transition">Report an Issue</a>
+    </div>
+  </section>
+
+  <!-- Recent Reports header -->
+  <section class="container mx-auto px-0 py-4">
+    <div class="flex items-center justify-between mb-2">
+      <h3 class="text-xl font-bold text-gray-800">Recent Reports</h3>
+      <div class="flex gap-2 relative" id="filterContainer">
+        <button id="filterToggle" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 flex items-center gap-2" aria-controls="filtersDropdown" aria-expanded="false"><i data-feather="filter" class="w-4 h-4"></i> Filter</button>
+        <a href="/map/" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 flex items-center gap-2"><i data-feather="map" class="w-4 h-4"></i> Map View</a>
+
+        <!-- Compact dropdown under Filter -->
+        <div id="filtersDropdown" class="hidden absolute right-0 top-full mt-2 w-64 bg-white border rounded-xl shadow z-20">
+          <form method="get" class="p-3">
+            <label class="block text-sm text-gray-600 mb-2">Filter by category</label>
+            <select name="category" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+              <option value="">All</option>
+              {% for value,label in categories %}
+                <option value="{{ value }}" {% if active_category == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="flex justify-end gap-2 mt-3">
+              {% if active_category %}
+                <a href="/" class="px-3 py-2 text-sm rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200">Clear</a>
+              {% endif %}
+              <button type="submit" class="px-3 py-2 text-sm bg-primary text-white rounded-lg hover:bg-indigo-700">Apply</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    {% for r in reports %}
+      {% if forloop.counter <= 6 %}
+      <div class="bg-white rounded-xl shadow-md p-6 report-card transition">
+        <div class="flex items-start justify-between mb-3">
+          {% if r.category == 'lights' %}
+            <span class="badge badge-yellow">Broken Lights</span>
+          {% elif r.category == 'trash' %}
+            <span class="badge badge-green">Trash</span>
+          {% elif r.category == 'water' %}
+            <span class="badge badge-blue">Water</span>
+          {% elif r.category == 'roads' %}
+            <span class="badge badge-gray">Roads</span>
+          {% else %}
+            <span class="badge badge-gray">Other</span>
+          {% endif %}
+          <span class="text-gray-500 text-sm">{{ r.created_at|timesince }} ago</span>
+        </div>
+        <h3 class="text-lg font-semibold mb-2 text-gray-800">{{ r.description|truncatechars:80 }}</h3>
+        {% if r.photo %}
+          <img class="rounded-lg mb-3" src="{{ r.photo.url }}" alt="photo of report">
+        {% endif %}
+        {% if r.latitude and r.longitude %}
+          <div class="text-sm text-gray-500"><i data-feather="map-pin" class="w-4 h-4 inline mr-1"></i> {{ r.latitude }}, {{ r.longitude }}</div>
+        {% endif %}
+      </div>
+      {% endif %}
+    {% empty %}
+      <p>No reports yet.</p>
+    {% endfor %}
+  </div>
+
+  <div class="text-center mt-6">
+    <a href="/reports/" class="bg-primary text-white font-bold py-2 px-6 rounded-lg hover:bg-indigo-700 transition">View All Reports</a>
+  </div>
+
+  <!-- Issues Map Preview -->
+  <section class="container mx-auto px-0 py-8">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-xl font-bold text-gray-800">Issues Map</h3>
+      <div class="flex items-center gap-2">
+        <button id="homeLocateBtn" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-indigo-700">Locate me</button>
+        <a href="/map/" class="text-primary hover:text-indigo-700 font-medium">View Full Map</a>
+      </div>
+    </div>
+    <div id="listMap"></div>
+  </section>
+
+  <script>
+  // Provide a locate-me function for privacy; only on demand
+  window.requestHomeLocate = function(cb){
+    if (!navigator.geolocation) return;
+    try { navigator.geolocation.getCurrentPosition(function(pos){ cb([pos.coords.latitude, pos.coords.longitude]); }); } catch(_) {}
+  }
+  // Toggle compact dropdown & click-outside close
+  (function(){
+    const btn = document.getElementById('filterToggle');
+    const panel = document.getElementById('filtersDropdown');
+    const container = document.getElementById('filterContainer');
+    if (!btn || !panel || !container) return;
+    btn.addEventListener('click', function(e){
+      e.preventDefault();
+      const isOpen = !panel.classList.contains('hidden');
+      panel.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', String(!isOpen));
+    });
+    document.addEventListener('click', function(e){
+      if (!panel.classList.contains('hidden') && !container.contains(e.target)) {
+        panel.classList.add('hidden');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  })();
+  </script>
+
+  <script>
+  const listMap = L.map('listMap').setView([14.5995, 120.9842], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(listMap);
+  const listLayer = L.layerGroup().addTo(listMap);
+  let homeUserMarker = null;
+  fetch('/api/reports.json').then(r=>r.json()).then(data=>{
+    let first = null; let count = 0;
+    data.results.forEach(r => {
+      if (count >= 20) return;
+      if (r.latitude != null && r.longitude != null) {
+        const m = L.marker([r.latitude, r.longitude]);
+        m.addTo(listLayer);
+        if (!first) first = [r.latitude, r.longitude];
+        count++;
+      }
+    });
+    if (first) listMap.setView(first, 13);
+  });
+
+  function centerOn(pos) {
+    const p = Array.isArray(pos) ? pos : [pos.coords.latitude, pos.coords.longitude];
+    if (homeUserMarker) {
+      homeUserMarker.setLatLng(p);
+    } else {
+      homeUserMarker = L.circleMarker(p, { radius: 6, color:'#2563eb', fillColor:'#3b82f6', fillOpacity:.8 })
+        .addTo(listMap).bindPopup('You are here');
+    }
+    listMap.setView(p, 13);
+  }
+
+  const homeLocateBtn = document.getElementById('homeLocateBtn');
+  if (homeLocateBtn) {
+    homeLocateBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      if (window.requestHomeLocate) {
+        window.requestHomeLocate(centerOn);
+      } else if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(centerOn, ()=>{}, { enableHighAccuracy: true, timeout: 8000 });
+      }
+    });
+  }
+  </script>
+
+{% endblock %}
+

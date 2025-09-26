@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}BrgyAware{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: { extend: { colors: { primary: '#4F46E5', secondary: '#10B981' } } }
+      }
+    </script>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <link rel="stylesheet" href="/static/css/app.css">
+    <link rel="manifest" href="/static/manifest.webmanifest">
+    <meta name="theme-color" content="#0ea5e9">
+    <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/static/sw.js');
+      });
+    }
+    </script>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <nav class="bg-nav text-white shadow-lg site-nav">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center relative">
+            <div class="flex items-center space-x-2">
+                <span class="font-bold text-xl">BrgyAware</span>
+            </div>
+            <div class="hidden md:flex items-center space-x-4">
+                <a href="/" class="hover:text-secondary font-medium">Home</a>
+                <a href="/reports/" class="hover:text-secondary font-medium">Reports</a>
+                <a href="/submit/" class="hover:text-secondary font-medium">Submit</a>
+                <a href="/map/" class="hover:text-secondary font-medium">Map</a>
+                <button id="themeToggle" class="bg-white/10 hover:bg-white/20 text-white p-2 rounded" aria-label="Toggle theme">
+                    <i data-feather="moon" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <!-- Mobile controls -->
+            <div class="md:hidden flex items-center gap-2">
+                <button id="mobileMenuToggle" class="bg-white/10 hover:bg-white/20 text-white p-2 rounded" aria-label="Open menu">
+                    <i data-feather="menu" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <!-- Mobile side drawer -->
+            <div id="mobileSideOverlay" class="hidden fixed inset-0 bg-black/40 z-[9998] md:hidden"></div>
+            <nav id="mobileSideNav" class="fixed right-0 top-0 h-full w-72 bg-white text-gray-800 shadow-2xl transform translate-x-full transition-transform duration-200 z-[9999] md:hidden rounded-l-2xl p-4">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="font-bold text-lg">Menu</span>
+                    <button id="mobileMenuClose" class="p-2 rounded hover:bg-gray-100" aria-label="Close menu"><i data-feather="x" class="w-5 h-5"></i></button>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <a href="/" class="pill-link w-full text-center">Home</a>
+                    <a href="/reports/" class="pill-link w-full text-center">Reports</a>
+                    <a href="/submit/" class="pill-link w-full text-center">Submit</a>
+                    <a href="/map/" class="pill-link w-full text-center">Map</a>
+                    <button id="mobileThemeToggle" class="pill-link w-full inline-flex items-center justify-center gap-2"><i data-feather="moon" class="w-4 h-4"></i><span>Theme</span></button>
+                </div>
+            </nav>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 py-6">
+        {% block content %}{% endblock %}
+    </main>
+
+    <a href="/submit/" class="fab" title="New report">+</a>
+    <script src="/static/js/app.js"></script>
+    <script>
+      window.addEventListener('load',()=>{ if (window.feather) feather.replace(); })
+      ;(function(){
+        const btn = document.getElementById('mobileMenuToggle');
+        const side = document.getElementById('mobileSideNav');
+        const overlay = document.getElementById('mobileSideOverlay');
+        const closeBtn = document.getElementById('mobileMenuClose');
+        const themeBtn = document.getElementById('mobileThemeToggle');
+        if (!btn || !side || !overlay) return;
+        function openMenu(){ side.classList.remove('translate-x-full'); overlay.classList.remove('hidden'); if (window.feather) feather.replace(); }
+        function closeMenu(){ side.classList.add('translate-x-full'); overlay.classList.add('hidden'); }
+        btn.addEventListener('click', function(e){ e.preventDefault(); openMenu(); });
+        if (closeBtn) closeBtn.addEventListener('click', function(e){ e.preventDefault(); closeMenu(); });
+        overlay.addEventListener('click', function(){ closeMenu(); });
+        document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeMenu(); });
+        if (themeBtn) {
+          themeBtn.addEventListener('click', function(e){
+            e.preventDefault();
+            const current = document.documentElement.getAttribute('data-theme') || 'light';
+            if (window.setTheme) { window.setTheme(current === 'light' ? 'dark' : 'light'); }
+          });
+        }
+      })();
+    </script>
+</body>
+</html>
+
+

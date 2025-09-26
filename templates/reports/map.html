@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Map — Barangay Reports{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  #map { height: 560px; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+</style>
+{% endblock %}
+{% block content %}
+  <section class="full-bleed bg-gradient-to-r from-primary to-secondary text-white p-8 mb-6 text-center">
+    <h1 class="text-3xl font-bold mb-2">Issues Map</h1>
+    <p class="opacity-90">Browse reports on an interactive map.</p>
+  </section>
+
+  <div class="bg-white rounded-xl shadow p-4 mb-24">
+    <div class="flex flex-col items-center gap-3">
+      <div class="flex items-center gap-2 relative w-full justify-center md:justify-end" id="mapFilterContainer">
+        <button id="mapFilterToggle" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 flex items-center gap-2" aria-controls="mapFiltersDropdown" aria-expanded="false"><i data-feather="filter" class="w-4 h-4"></i> Filter</button>
+        <button id="locateBtn" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-indigo-700">Locate me</button>
+
+        <!-- Compact dropdown under Filter -->
+        <div id="mapFiltersDropdown" class="hidden absolute right-0 top-full mt-2 w-64 bg-white border rounded-xl shadow dropdown-elevated">
+          <div class="p-3">
+            <label class="block text-sm text-gray-600 mb-2">Filter by category</label>
+            <select id="category" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+              <option value="">All</option>
+              {% for value,label in categories %}
+                <option value="{{ value }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="flex justify-end gap-2 mt-3">
+              <button type="button" id="mapFilterClear" class="px-3 py-2 text-sm rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200">Clear</button>
+              <button type="button" id="mapFilterApply" class="px-3 py-2 text-sm bg-primary text-white rounded-lg hover:bg-indigo-700">Apply</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="relative">
+    <div id="mapBlocker" class="hidden absolute inset-0 z-40"></div>
+    <div id="map"></div>
+  </div>
+
+<script>
+const map = L.map('map').setView([14.5995, 120.9842], 13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+let layerGroup = L.layerGroup().addTo(map);
+let userMarker = null;
+
+async function loadReports() {
+  layerGroup.clearLayers();
+  const selectEl = document.getElementById('category');
+  const category = selectEl ? selectEl.value : (window.__activeCat || '');
+  const params = category ? `?category=${encodeURIComponent(category)}` : '';
+  const res = await fetch(`/api/reports.json${params}`);
+  const data = await res.json();
+  data.results.forEach(r => {
+    if (r.latitude != null && r.longitude != null) {
+      const marker = L.marker([r.latitude, r.longitude]);
+      const desc = r.description.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      marker.bindPopup(`<strong>${r.category}</strong><br>${desc}`);
+      marker.addTo(layerGroup);
+    }
+  });
+}
+
+const selectEl = document.getElementById('category');
+if (selectEl) selectEl.addEventListener('change', () => { window.__activeCat = selectEl.value; });
+
+// Map filter dropdown logic
+const mapFilterBtn = document.getElementById('mapFilterToggle');
+const mapFilterDD = document.getElementById('mapFiltersDropdown');
+const mapFilterContainer = document.getElementById('mapFilterContainer');
+const mapBlocker = document.getElementById('mapBlocker');
+const mapFilterApply = document.getElementById('mapFilterApply');
+const mapFilterClear = document.getElementById('mapFilterClear');
+if (mapFilterBtn && mapFilterDD && mapFilterContainer) {
+  mapFilterBtn.addEventListener('click', (e)=>{
+    e.preventDefault();
+    const isOpen = !mapFilterDD.classList.contains('hidden');
+    mapFilterDD.classList.toggle('hidden');
+    if (mapBlocker) mapBlocker.classList.toggle('hidden');
+    mapFilterBtn.setAttribute('aria-expanded', String(!isOpen));
+  });
+  document.addEventListener('click', (e)=>{
+    if (!mapFilterDD.classList.contains('hidden') && !mapFilterContainer.contains(e.target)) {
+      mapFilterDD.classList.add('hidden');
+      if (mapBlocker) mapBlocker.classList.add('hidden');
+      mapFilterBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+if (mapFilterApply) mapFilterApply.addEventListener('click', ()=>{ loadReports(); mapFilterDD.classList.add('hidden'); mapFilterBtn.setAttribute('aria-expanded','false'); if (mapBlocker) mapBlocker.classList.add('hidden'); });
+if (mapFilterClear) mapFilterClear.addEventListener('click', ()=>{ if (selectEl) selectEl.value=''; window.__activeCat=''; loadReports(); mapFilterDD.classList.add('hidden'); mapFilterBtn.setAttribute('aria-expanded','false'); if (mapBlocker) mapBlocker.classList.add('hidden'); });
+loadReports();
+
+// Locate-me button (asks permission only when pressed)
+const locateBtn = document.getElementById('locateBtn');
+function updateUser(pos) {
+  const lat = pos.coords.latitude;
+  const lng = pos.coords.longitude;
+  if (userMarker) {
+    userMarker.setLatLng([lat, lng]);
+  } else {
+    userMarker = L.circleMarker([lat, lng], {
+      radius: 8,
+      color: '#2563eb',
+      fillColor: '#3b82f6',
+      fillOpacity: 0.8
+    }).addTo(map).bindPopup('You are here');
+  }
+  map.setView([lat, lng], 15);
+}
+function doLocate() {
+  if (!navigator.geolocation) return;
+  const onErr = () => {};
+  try {
+    navigator.geolocation.getCurrentPosition(updateUser, onErr, { enableHighAccuracy: true, timeout: 8000 });
+  } catch(_) {}
+}
+if (locateBtn) locateBtn.addEventListener('click', function(e){ e.preventDefault(); doLocate(); });
+</script>
+{% endblock %}
